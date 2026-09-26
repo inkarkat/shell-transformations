@@ -15,6 +15,9 @@ and writes it out in this format:
         k1 v1 v2 v4
         k2 v3 v5
         k3 v6
+SEE ALSO:
+- aggregateField is a more powerful variant with grouping by multiple fields and
+  many aggregation functions, such as summing and averaging.
 Example: Get rid of duplicates:
         md5sum * | accumulate | perl -lane 'unlink @F[2..$#F]'
 EOF

@@ -62,6 +62,10 @@ HELPDESCRIPTION
 			Read from the following FILE(s) i.e. all following
 			arguments until an argument consisting of '${AGGREGATEFIELD_FILES_END}'
 			is encountered instead of standard input.
+SEE ALSO:
+- accumulate is a simpler variant that only groups a single key by a single
+  field and joins with spaces.
+
 EXIT STATUS:
     99	If no values were encountered.
 HELPTEXT
