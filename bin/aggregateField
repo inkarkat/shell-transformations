@@ -7,7 +7,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: cat FILE [...] | %q %s\n' "$(basename "$1")" '--avg|--count|--join SEP|--sum-or-join SEP|--max|--min|--sum|--unique-counts|--total-and-unique-counts [--has-header] -g|--group-by [-]N|HEADER-NAME [--result-first] [--sort-by [+-]group|[+-]result] [-F|--field-separator FS] [-s|--output-separator OS] [-I|--ignore-missing-fields] [[-]N|HEADER-NAME ...]'
+    printf 'Usage: cat FILE [...] | %q %s\n' "$(basename "$1")" '--avg|--count|--join SEP|--sum-or-join SEP|--max|--min|--sum|--unique-counts|--total-and-unique-counts [--has-header] -g|--group-by [-]N|HEADER-NAME [-g ...] [--result-first] [--sort-by [+-]group|[+-]result] [-F|--field-separator FS] [-s|--output-separator OS] [-I|--ignore-missing-fields] [[-]N|HEADER-NAME ...]'
     echo
     printf 'Usage: %q %s\n' "$(basename "$1")" "... -f|--file FILE [-i ...]|--files FILE [...] ${AGGREGATEFIELD_FILES_END} [-?|-h|--help]"
 }
@@ -48,8 +48,8 @@ HELPDESCRIPTION
 			it for calculation.
     --group-by|-g [-]N|HEADER-NAME
 			Aggregate numbers separately for each unique value in
-			(single) field N / with HEADER-NAME. Report the result
-			for each group as GROUP OFS RESULT1 [OFS RESULT2 ...].
+			field N / with HEADER-NAME. Report the result for each
+			group as GROUP OFS RESULT1 [OFS RESULT2 ...].
     --result-first	Report as RESULT1 [OFS RESULT2 ...] OFS GROUP.
     --sort-by [+-]group|[+-]result
 			Sort the output by group or result (left to right),
@@ -71,7 +71,7 @@ typeset -a fsArgs
 typeset -a filespecs=()
 outputSeparator=
 hasHeader=
-groupBy=
+typeset -a groupBy=()
 isResultFirst=
 sorter=
 aggregator=
@@ -86,7 +86,7 @@ do
 	--join|--sum-or-join)
 			aggregator="${1#--}"; shift; joinSeparator="${1?}"; shift;;
 	--has-header)	shift; hasHeader=t;;
-	--group-by|-g)	shift; groupBy="${1:?}"; shift;;
+	--group-by|-g)	shift; groupBy+=("${1:?}"); shift;;
 	--result-first)	shift; isResultFirst=t;;
 	--sort-by)	shift
 			case "${1:?}" in
@@ -182,7 +182,7 @@ awk \
     -v "outputSeparator=${outputSeparator//\\/\\\\}" \
     -v "hasHeader=$hasHeader" \
     -v "aggregateFieldList=${*//\\/\\\\}" \
-    -v "groupByFieldSpecifier=${groupBy//\\/\\\\}" \
+    -v "groupByList=${groupBy[*]//\\/\\\\}" \
     -v "isResultFirst=$isResultFirst" \
     -v "sorter=$sorter" \
     -v "joinSeparator=${joinSeparator//\\/\\\\}" \
@@ -239,7 +239,7 @@ function getFieldNr(fieldOffset)
 {
     return (fieldOffset ~ /^-/ ? NF + fieldOffset + 1 : fieldOffset)
 }
-function aggregateRecord(      i, keyFieldNr, valueFieldOffset, valueFieldNr)
+function aggregateRecord(      i, keySet, keyFieldNr, valueFieldOffset, valueFieldNr)
 {
     if (aggregateFieldList == "") {
 	for (i = length(aggregateFields) + 1; i <= NF; i++) {
@@ -259,17 +259,24 @@ function aggregateRecord(      i, keyFieldNr, valueFieldOffset, valueFieldNr)
 		aggregateFields[valueFieldOffset][valueKey] = aggregate(aggregateFields[valueFieldOffset][valueKey], $valueFieldNr)
 	    }
 	} else {
-	    keyFieldNr = getFieldNr(groupByFieldNr)
+	    keySet = ""
+	    for (i = 1; i <= groupByFieldNum; i++) {
+		keyFieldNr = getFieldNr(groupByFieldNumbers[i])
+		keySet = keySet OFS $keyFieldNr
+	    }
+	    keySet = substr(keySet, length(OFS) + 1)
+
 	    if (valueKey == "") {
-		groupResults[$keyFieldNr][valueFieldOffset] = aggregate(groupResults[$keyFieldNr][valueFieldOffset], $valueFieldNr)
+		groupResults[keySet][valueFieldOffset] = aggregate(groupResults[keySet][valueFieldOffset], $valueFieldNr)
 	    } else {
-		groupResults[$keyFieldNr][valueFieldOffset][valueKey] = aggregate(groupResults[$keyFieldNr][valueFieldOffset][valueKey], $valueFieldNr)
+		groupResults[keySet][valueFieldOffset][valueKey] = aggregate(groupResults[keySet][valueFieldOffset][valueKey], $valueFieldNr)
 	    }
 	}
     }
 }
 BEGIN {
     split("", aggregateFields)
+    groupByFieldSpecifierNum = split(groupByList, groupByFieldSpecifiers, "\n")
 }
 NR == 1 {
     # Use passed OS, fall back to FS unless it is a regular expression.
@@ -286,28 +293,33 @@ NR == 1 {
 	}
     }
 
-    if (groupByFieldSpecifier ~ /^-?[0-9]+$/) {
-	groupByFieldNr = groupByFieldSpecifier
-	if (getFieldNr(groupByFieldNr) <= 0 || getFieldNr(groupByFieldNr) > NF) {
-	    printf "%s: No field number %d in\n%s\n", (isIgnoreMissingFields ? "Warning" : "ERROR"), groupByFieldNr, $0 > "/dev/stderr"
-	    if (isIgnoreMissingFields) { next } else { exit 3 }
-	}
-    } else if (groupByFieldSpecifier != "") {
-	if (! hasHeader) {
-	    print "ERROR: Need --has-header with HEADER-NAME: " groupByFieldSpecifier > "/dev/stderr"
-	    exit 2
-	}
+    for (i = 1; i <= groupByFieldSpecifierNum; ++i) {
+	groupByFieldSpecifier = groupByFieldSpecifiers[i]
+	if (groupByFieldSpecifier ~ /^-?[0-9]+$/) {
+	    groupByFieldNr = groupByFieldSpecifier
+	    if (getFieldNr(groupByFieldNr) <= 0 || getFieldNr(groupByFieldNr) > NF) {
+		printf "%s: No field number %d in\n%s\n", (isIgnoreMissingFields ? "Warning" : "ERROR"), groupByFieldNr, $0 > "/dev/stderr"
+		if (isIgnoreMissingFields) { continue } else { exit 3 }
+	    }
+	} else if (groupByFieldSpecifier != "") {
+	    if (! hasHeader) {
+		print "ERROR: Need --has-header with HEADER-NAME: " groupByFieldSpecifier > "/dev/stderr"
+		exit 2
+	    }
 
-	for (groupByFieldNr = 1; groupByFieldNr <= NF; groupByFieldNr++) {
-	    if ($groupByFieldNr == groupByFieldSpecifier) {
-		isFoundGroupByField = 1
-		break
+	    isFoundGroupByField = 0
+	    for (groupByFieldNr = 1; groupByFieldNr <= NF; groupByFieldNr++) {
+		if ($groupByFieldNr == groupByFieldSpecifier) {
+		    isFoundGroupByField = 1
+		    break
+		}
+	    }
+	    if (! isFoundGroupByField) {
+		printf "%s: Could not locate field named %s in\n%s\n", (isIgnoreMissingFields ? "Warning" : "ERROR"), groupByFieldSpecifier, $0 > "/dev/stderr"
+		if (isIgnoreMissingFields) { continue } else { exit 3 }
 	    }
 	}
-	if (! isFoundGroupByField) {
-	    printf "%s: Could not locate field named %s in\n%s\n", (isIgnoreMissingFields ? "Warning" : "ERROR"), groupByFieldSpecifier, $0 > "/dev/stderr"
-	    if (isIgnoreMissingFields) { next } else { exit 3 }
-	}
+	groupByFieldNumbers[++groupByFieldNum] = groupByFieldNr
     }
 
     N = split(aggregateFieldList, aggregateFieldSpecifiers, "\n")
@@ -371,19 +383,19 @@ END {
 	    if (sorter != "") {
 		PROCINFO["sorted_in"] = sorter
 	    }
-	    for (key in groupResults) {
+	    for (keySet in groupResults) {
 		result = ""
 		PROCINFO["sorted_in"] = "offsetSort"
-		for (valueFieldOffset in groupResults[key]) {
-		    fieldResult = report(groupResults[key][valueFieldOffset])
+		for (valueFieldOffset in groupResults[keySet]) {
+		    fieldResult = report(groupResults[keySet][valueFieldOffset])
 		    if (fieldResult != "") {
 			result = result (result == "" ? "" : OFS) fieldResult
 		    }
 		}
 		if (isResultFirst) {
-		    printf("%s%s%s\n", result, OFS, key)
+		    printf("%s%s%s\n", result, OFS, keySet)
 		} else {
-		    printf("%s%s%s\n", key, OFS, result)
+		    printf("%s%s%s\n", keySet, OFS, result)
 		}
 	    }
 	}
