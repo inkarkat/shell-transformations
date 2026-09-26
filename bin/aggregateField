@@ -23,7 +23,7 @@ printLongUsage()
     # This is the long "man page" when launched with the help argument.
     # It is printed to stdout to allow paging with 'more'.
     cat <<HELPDESCRIPTION
-Aggregate numbers in all fields / field(s) N (-N counted from behind) / field(s)
+Aggregate values in all fields / field(s) N (-N counted from behind) / field(s)
 with HEADER-NAME (implies --has-header), and print the result(s).
 HELPDESCRIPTION
     echo
@@ -47,7 +47,7 @@ HELPDESCRIPTION
     --has-header	First line is a header; use to look up HEADER-NAME, skip
 			it for calculation.
     --group-by|-g [-]N|HEADER-NAME
-			Aggregate numbers separately for each unique value in
+			Aggregate values separately for each unique value in
 			field N / with HEADER-NAME. Report the result for each
 			group as GROUP OFS RESULT1 [OFS RESULT2 ...].
     --result-first	Report as RESULT1 [OFS RESULT2 ...] OFS GROUP.
@@ -63,7 +63,7 @@ HELPDESCRIPTION
 			arguments until an argument consisting of '${AGGREGATEFIELD_FILES_END}'
 			is encountered instead of standard input.
 EXIT STATUS:
-    99	If no numbers were encountered.
+    99	If no values were encountered.
 HELPTEXT
 }
 
