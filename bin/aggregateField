@@ -285,6 +285,12 @@ function aggregateRecord(      i, keySet, keyFieldNr, valueFieldOffset, valueFie
 	}
     }
 }
+function handleMissingField(fieldSpecifier,      message) {
+    if (isIgnoreMissingFields) return
+
+    printf "%s: %s %d in\n%s\n", (isWarnMissingFields ? "Warning" : "ERROR"), (fieldSpecifier ~ /^-?[0-9]+$/ ? "No field number" : "Could not locate field named"), fieldSpecifier, $0 > "/dev/stderr"
+    if (! isWarnMissingFields) exit 3
+}
 BEGIN {
     split("", aggregateFields)
     groupByFieldSpecifierNum = split(groupByList, groupByFieldSpecifiers, "\n")
@@ -309,12 +315,8 @@ NR == 1 {
 	if (groupByFieldSpecifier ~ /^-?[0-9]+$/) {
 	    groupByFieldNr = groupByFieldSpecifier
 	    if (getFieldNr(groupByFieldNr) <= 0 || getFieldNr(groupByFieldNr) > NF) {
-		if (isIgnoreMissingFields) {
-		    continue
-		} else {
-		    printf "%s: No field number %d in\n%s\n", (isWarnMissingFields ? "Warning" : "ERROR"), groupByFieldNr, $0 > "/dev/stderr"
-		    if (isWarnMissingFields) { continue } else { exit 3 }
-		}
+		handleMissingField(groupByFieldNr)
+		continue
 	    }
 	} else if (groupByFieldSpecifier != "") {
 	    if (! hasHeader) {
@@ -330,12 +332,8 @@ NR == 1 {
 		}
 	    }
 	    if (! isFoundGroupByField) {
-		if (isIgnoreMissingFields) {
-		    continue
-		} else {
-		    printf "%s: Could not locate field named %s in\n%s\n", (isWarnMissingFields ? "Warning" : "ERROR"), groupByFieldSpecifier, $0 > "/dev/stderr"
-		    if (isWarnMissingFields) { continue } else { exit 3 }
-		}
+		handleMissingField(groupByFieldSpecifier)
+		continue
 	    }
 	}
 	groupByFieldNumbers[++groupByFieldNum] = groupByFieldNr
@@ -348,12 +346,8 @@ NR == 1 {
 	if (specifier ~ /^-?[0-9]+$/) {
 	    aggregateFields[specifier] = ""
 	    if (getFieldNr(specifier) <= 0 || getFieldNr(specifier) > NF) {
-		if (isIgnoreMissingFields) {
-		    continue
-		} else {
-		    printf "%s: No field number %d in\n%s\n", (isWarnMissingFields ? "Warning" : "ERROR"), specifier, $0 > "/dev/stderr"
-		    if (isWarnMissingFields) { continue } else { exit 3 }
-		}
+		handleMissingField(specifier)
+		continue
 	    }
 	} else {
 	    if (! hasHeader) {
@@ -369,12 +363,8 @@ NR == 1 {
 		}
 	    }
 	    if (! isFoundAggregateField) {
-		if (isIgnoreMissingFields) {
-		    continue
-		} else {
-		    printf "%s: Could not locate field named %s in: %s\n", (isWarnMissingFields ? "Warning" : "ERROR"), specifier, $0 > "/dev/stderr"
-		    if (isWarnMissingFields) { continue } else { exit 3 }
-		}
+		handleMissingField(specifier)
+		continue
 	    }
 	}
     }
