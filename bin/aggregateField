@@ -7,7 +7,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: cat FILE [...] | %q %s\n' "$(basename "$1")" '--avg|--count|--join SEP|--sum-or-join SEP|--max|--min|--sum|--unique-counts|--total-and-unique-counts [--has-header] -g|--group-by [-]N|HEADER-NAME [-g ...] [--result-first] [--sort-by [+-]group|[+-]result] [-F|--field-separator FS] [-s|--output-separator OS] [-I|--ignore-missing-fields] [[-]N|HEADER-NAME ...]'
+    printf 'Usage: cat FILE [...] | %q %s\n' "$(basename "$1")" '--avg|--count|--join SEP|--sum-or-join SEP|--max|--min|--sum|--unique-counts|--total-and-unique-counts [--has-header] -g|--group-by [-]N|HEADER-NAME [-g ...] [--result-first] [--sort-by [+-]group|[+-]result] [-F|--field-separator FS] [-s|--output-separator OS] [--warn-missing-fields|-I|--ignore-missing-fields] [[-]N|HEADER-NAME ...]'
     echo
     printf 'Usage: %q %s\n' "$(basename "$1")" "... -f|--file FILE [-i ...]|--files FILE [...] ${AGGREGATEFIELD_FILES_END} [-?|-h|--help]"
 }
@@ -54,9 +54,12 @@ HELPDESCRIPTION
     --sort-by [+-]group|[+-]result
 			Sort the output by group or result (left to right),
 			ascending (+) or descending (-).
-    --ignore-missing-fields|-I
+    --warn-missing-fields
 			Skip missing fields and just print a warning to stderr
 			instead of aborting processing altogether.
+    --ignore-missing-fields|-I
+			Skip missing fields silently instead of aborting
+			processing altogether.
     --file|-f FILE	Read from FILE(s) instead of standard input.
     --files FILE [...] ${AGGREGATEFIELD_FILES_END}
 			Read from the following FILE(s) i.e. all following
@@ -81,6 +84,7 @@ sorter=
 aggregator=
 joinSeparator=
 isIgnoreMissingFields=
+isWarnMissingFields=
 while [ $# -ne 0 ]
 do
     case "$1" in
@@ -102,6 +106,8 @@ do
 			esac
 			shift
 			;;
+	--warn-missing-fields)
+			shift; isWarnMissingFields=t;;
 	--ignore-missing-fields|-I)
 			shift; isIgnoreMissingFields=t;;
 	--file|-f)	shift; filespecs+=("${1:?}"); shift;;
@@ -191,6 +197,7 @@ awk \
     -v "sorter=$sorter" \
     -v "joinSeparator=${joinSeparator//\\/\\\\}" \
     -v "isIgnoreMissingFields=$isIgnoreMissingFields" \
+    -v "isWarnMissingFields=$isWarnMissingFields" \
 "${valueKeyers[$aggregator]:-function valueKeyer(val) { return ""; \}}
 ${aggregators[$aggregator]}
 ${reporters[$aggregator]:-function report(acc) { return acc; \}}
@@ -302,8 +309,12 @@ NR == 1 {
 	if (groupByFieldSpecifier ~ /^-?[0-9]+$/) {
 	    groupByFieldNr = groupByFieldSpecifier
 	    if (getFieldNr(groupByFieldNr) <= 0 || getFieldNr(groupByFieldNr) > NF) {
-		printf "%s: No field number %d in\n%s\n", (isIgnoreMissingFields ? "Warning" : "ERROR"), groupByFieldNr, $0 > "/dev/stderr"
-		if (isIgnoreMissingFields) { continue } else { exit 3 }
+		if (isIgnoreMissingFields) {
+		    continue
+		} else {
+		    printf "%s: No field number %d in\n%s\n", (isWarnMissingFields ? "Warning" : "ERROR"), groupByFieldNr, $0 > "/dev/stderr"
+		    if (isWarnMissingFields) { continue } else { exit 3 }
+		}
 	    }
 	} else if (groupByFieldSpecifier != "") {
 	    if (! hasHeader) {
@@ -319,8 +330,12 @@ NR == 1 {
 		}
 	    }
 	    if (! isFoundGroupByField) {
-		printf "%s: Could not locate field named %s in\n%s\n", (isIgnoreMissingFields ? "Warning" : "ERROR"), groupByFieldSpecifier, $0 > "/dev/stderr"
-		if (isIgnoreMissingFields) { continue } else { exit 3 }
+		if (isIgnoreMissingFields) {
+		    continue
+		} else {
+		    printf "%s: Could not locate field named %s in\n%s\n", (isWarnMissingFields ? "Warning" : "ERROR"), groupByFieldSpecifier, $0 > "/dev/stderr"
+		    if (isWarnMissingFields) { continue } else { exit 3 }
+		}
 	    }
 	}
 	groupByFieldNumbers[++groupByFieldNum] = groupByFieldNr
@@ -333,8 +348,12 @@ NR == 1 {
 	if (specifier ~ /^-?[0-9]+$/) {
 	    aggregateFields[specifier] = ""
 	    if (getFieldNr(specifier) <= 0 || getFieldNr(specifier) > NF) {
-		printf "%s: No field number %d in\n%s\n", (isIgnoreMissingFields ? "Warning" : "ERROR"), specifier, $0 > "/dev/stderr"
-		if (isIgnoreMissingFields) { continue } else { exit 3 }
+		if (isIgnoreMissingFields) {
+		    continue
+		} else {
+		    printf "%s: No field number %d in\n%s\n", (isWarnMissingFields ? "Warning" : "ERROR"), specifier, $0 > "/dev/stderr"
+		    if (isWarnMissingFields) { continue } else { exit 3 }
+		}
 	    }
 	} else {
 	    if (! hasHeader) {
@@ -350,8 +369,12 @@ NR == 1 {
 		}
 	    }
 	    if (! isFoundAggregateField) {
-		printf "%s: Could not locate field named %s in: %s\n", (isIgnoreMissingFields ? "Warning" : "ERROR"), specifier, $0 > "/dev/stderr"
-		if (isIgnoreMissingFields) { continue } else { exit 3 }
+		if (isIgnoreMissingFields) {
+		    continue
+		} else {
+		    printf "%s: Could not locate field named %s in: %s\n", (isWarnMissingFields ? "Warning" : "ERROR"), specifier, $0 > "/dev/stderr"
+		    if (isWarnMissingFields) { continue } else { exit 3 }
+		}
 	    }
 	}
     }
