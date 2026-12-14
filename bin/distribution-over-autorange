@@ -12,7 +12,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf "Usage: echo -e '2021-12-31 11:01\\\\n2022-01-11 12:00\\\\n...' | %q %s\\n" "$(basename "$1")" '[--color=(always|auto|never)|--no-color] [--no-footer|--final-footer-only|footer-only-on-change|--footer-every N] [--graph-legend TEXT] [--footer-legend TEXT] [--force-legends] [--bucket-legend [--legend-unit UNIT]] [-F|--field-separator FS] [--slots-per-day N] [--slots-per-hour N] [--count-field C [--default-count C|""]] [-S|--no-splitting|--split-graph-field N [--split-graph-field ...]] [--as colorbox-calendar|green-[large-]calendar|...] [--over day|month|year|year-weekly|--weekly] [SPARK-ARGS ...] [-?|-h|--help]'
+    printf "Usage: echo -e '2021-12-31 11:01\\\\n2022-01-11 12:00\\\\n...' | %q %s\\n" "$(basename "$1")" '[--color=(always|auto|never)|--no-color] [--no-footer|--final-footer-only|footer-only-on-change|--footer-every N] [--graph-legend TEXT] [--footer-legend TEXT] [--force-legends] [--bucket-legend [--legend-unit UNIT]] [-F|--field-separator FS] [--year YYYY |--year-field Y] [--month-field M] [--day-field D] [--hour-field N] [--minute-field M] [--slots-per-day N] [--slots-per-hour N] [--count-field C [--default-count C|""]] [-S|--no-splitting|--split-graph-field N [--split-graph-field ...]] [--as colorbox-calendar|green-[large-]calendar|...] [--over day|month|year|year-weekly|--weekly] [SPARK-ARGS ...] [-?|-h|--help]'
 }
 printUsage()
 {
@@ -56,8 +56,8 @@ Special out-of-the-box spark style customizations:
     --as green-large-calendar	shades of green in square (double-width) boxes
 
 A record must have YEAR, MONTH, DAY[, HOUR, MINUTES[, seconds and other
-information like timezone]] in that order, parseable by the date command as well
-as splittable into individual fields via the default whitespace + [:_/-] or the
+information like timezone]] (either in that order, or passed field-arguments),
+splittable into individual fields via the default whitespace + [:_/-] or the
 passed FS. If no HOURs and MINUTEs are passed, the shortest range will be over
 the month.
 
@@ -84,14 +84,22 @@ typeset -a distributionOverTheYearArgs=()
 typeset -a distributionOverTheMonthArgs=()
 typeset -a distributionOverTheDayArgs=()
 typeset -a distributionOverTheDayHourArgs=()
-typeset -a distributionOverTheYearExtractFieldArgs=(--graph-field 1)
-typeset -a distributionOverTheMonthExtractFieldArgs=(--graph-field 2 --footer-field 1)
-typeset -a distributionOverTheDayExtractFieldArgs=(--graph-field 3 --footer-field 2)
 typeset -a distributionSplitArgs=()
 typeset -a distributionFooterArgs=()
 typeset -a distributionRenderArgs=()
 typeset -a distributionFieldSeparatorArgs=(-F '[[:space:]:_/-]')
 isWeekly=
+year=
+yearFieldNr=1
+monthFieldNr=2
+dayFieldNr=3
+hourFieldNr=4
+minuteFieldNr=5
+typeset -a distributionYearFieldArgs=()
+typeset -a distributionMonthFieldArgs=()
+typeset -a distributionDayFieldArgs=()
+typeset -a distributionHourFieldArgs=()
+typeset -a distributionMinuteFieldArgs=()
 while [ $# -ne 0 ]
 do
     case "$1" in
@@ -114,6 +122,12 @@ do
 			;;
 
 	--weekly)	distributionOverTheYearArgs+=("$1"); shift; isWeekly=t;;
+	--year)		distributionYearFieldArgs+=("$1" "${2:?}"); shift; year="${1:?}"; shift;;
+	--year-field)	distributionYearFieldArgs+=("$1" "${2:?}"); shift; yearFieldNr="${1:?}"; shift;;
+	--month-field)  distributionMonthFieldArgs+=("$1" "${2:?}"); shift; monthFieldNr="${1:?}"; shift;;
+	--day-field)    distributionDayFieldArgs+=("$1" "${2:?}"); shift; dayFieldNr="${1:?}"; shift;;
+	--hour-field)   distributionHourFieldArgs+=("$1" "${2:?}"); shift; hourFieldNr="${1:?}"; shift;;
+	--minute-field)	distributionMinuteFieldArgs+=("$1" "${2:?}"); shift; minuteFieldNr="${1:?}"; shift;;
 	--slots-per-day)
 			distributionOverTheMonthArgs+=("$1" "$2"); shift; shift;;
 	--slots-per-hour)
@@ -140,27 +154,54 @@ do
 	*)		distributionArgs+=("$1"); shift;;
     esac
 done
+typeset -a distributionOverTheYearExtractFieldArgs=(--graph-field $yearFieldNr)
+typeset -a distributionOverTheMonthExtractFieldArgs=(--graph-field $monthFieldNr --footer-field $yearFieldNr)
+typeset -a distributionOverTheDayExtractFieldArgs=(--graph-field $dayFieldNr --footer-field $monthFieldNr)
 
-extractDates()
+firstLastExtractRawDates()
 {
-    field "${distributionFieldSeparatorArgs[@]}" -s ' ' "$@"
+    printf '%s\n' "$firstRecord" "$lastRecord" \
+	| field "${distributionFieldSeparatorArgs[@]}" -s ' ' "$@"
 }
+
+firstLastExtractDates()
+{
+    # A passed --year takes precedence over the year field.
+    if [ -n "$year" ] && [ "$1" -eq $yearFieldNr ]; then    # Assumption: yearFieldNr is always passed as the first argument.
+	shift
+	if [ $# -eq 0 ]; then
+	    printf '%d\n' "$year" "$year"
+	else
+	    firstLastExtractRawDates "$@" \
+		| sed -e "s/^/$year /"
+	fi
+    else
+	firstLastExtractRawDates "$@"
+    fi
+}
+
 isSingleRange()
 {
-    { IFS=$'\n' read -r firstRange; IFS=$'\n' read -r lastRange; } < <(printf '%s\n' "$firstDate" "$lastDate" | extractDates "$@")
+    { IFS=$'\n' read -r firstRange; IFS=$'\n' read -r lastRange; } < <(firstLastExtractDates "$@")
     [ "$firstRange" = "$lastRange" ]
 }
 
 getMinMaxLegendArgs()
 {
-    { IFS=$'\n' read -r firstRange; IFS=$'\n' read -r lastRange; } < <(printf '%s\n' "$firstDate" "$lastDate" | extractDates "$@" | sort)
+    { IFS=$'\n' read -r firstRange; IFS=$'\n' read -r lastRange; } < <(firstLastExtractDates "$@" | sort)
     printf '%s\n' --graph-legend "$firstRange" --footer-legend "$lastRange"
 }
 
 hasHours()
 {
-    { IFS=$'\n' read -r firstHours; IFS=$'\n' read -r lastHours; } < <(printf '%s\n' "${dates[0]}" "${dates[-1]}" | field "${distributionFieldSeparatorArgs[@]}" -s ' ' 4 '' 5)
+    { IFS=$'\n' read -r firstHours; IFS=$'\n' read -r lastHours; } < <(firstLastExtractRawDates $hourFieldNr '' $minuteFieldNr)
     [ -n "$firstHours" -o -n "$lastHours" ]
+}
+
+firstLastDiff()
+{
+    { IFS=$'\n' read -r firstDate; IFS=$'\n' read -r lastDate; } < <(firstLastExtractDates $yearFieldNr $monthFieldNr $dayFieldNr)
+    datediff --output months "${firstDate// /-}" "${lastDate// /-}"
 }
 
 typeset -a dayDistributionDefaultRenderArgs=()
@@ -186,27 +227,27 @@ fi
 readarray -t dates
 [ ${#dates[@]} -gt 0 ] || exit 99
 
-firstDate="${dates[0]%% *}"
-lastDate="${dates[-1]%% *}"
-[ -n "$forceRange" ] || monthDiff="$(datediff --output months "$firstDate" "$lastDate")" || exit $?
+firstRecord="${dates[0]}"
+lastRecord="${dates[-1]}"
+[ -n "$forceRange" ] || monthDiff="$(firstLastDiff --output months)" || exit $?
 if [ "$forceRange" = 'year' -o "$forceRange" = 'year-weekly' ] || { [ -z "$forceRange" ] && [ $monthDiff -gt $DISTRIBUTIONOVERAUTORANGE_MAX_GRAPHED_MONTHS ]; }; then
     if [ "$forceRange" = 'year-weekly' ]; then
 	isWeekly=t
 	distributionOverTheYearArgs+=(--weekly)
     fi
     if [ "$isSplitting" ]; then
-	distributionSplitArgs=(--split-graph-field 1)
+	distributionSplitArgs=(--split-graph-field $yearFieldNr)
     elif ! contains --graph-legend "${distributionArgs[@]}" && ! contains --footer-legend "${distributionArgs[@]}"; then
-	readarray -t distributionOverTheYearExtractFieldArgs < <(getMinMaxLegendArgs 1)
+	readarray -t distributionOverTheYearExtractFieldArgs < <(getMinMaxLegendArgs $yearFieldNr)
     fi
-    [ "$isForceLegends" ] || ! isSingleRange 1 || \
+    [ "$isForceLegends" ] || ! isSingleRange $yearFieldNr || \
 	if [ "$isWeekly" ] || contains --footer-legend "${distributionArgs[@]}"; then
 	    distributionOverTheYearExtractFieldArgs=()
 	else
 	    distributionOverTheYearExtractFieldArgs=(--footer-legend '    ')
 	fi
 
-    typeset -a distributionCommand=(distribution-over-the-year "${distributionOverTheYearArgs[@]}" "${distributionOverTheYearExtractFieldArgs[@]}")
+    typeset -a distributionCommand=(distribution-over-the-year "${distributionOverTheYearArgs[@]}" "${distributionYearFieldArgs[@]}" "${distributionMonthFieldArgs[@]}" "${distributionDayFieldArgs[@]}" "${distributionOverTheYearExtractFieldArgs[@]}")
 
     [ ${#distributionRenderArgs[@]} -gt 0 ] || distributionRenderArgs=("${yearDistributionDefaultRenderArgs[@]}")
     [ ${#distributionFooterArgs[@]} -gt 0 ] || \
@@ -218,33 +259,35 @@ if [ "$forceRange" = 'year' -o "$forceRange" = 'year-weekly' ] || { [ -z "$force
 		distributionFooterArgs=(--footer-every "$DISTRIBUTIONOVERAUTORANGE_YEAR_DAILY_FOOTER_EVERY")
 	fi
 else
-    [ -n "$forceRange" ] || dayDiff="$(datediff --output days "$firstDate" "$lastDate")" || exit $?
+    [ -n "$forceRange" ] || dayDiff="$(firstLastDiff --output days)" || exit $?
     if [ "$forceRange" = 'month' ] || { [ -z "$forceRange" ] && [ $dayDiff -gt $DISTRIBUTIONOVERAUTORANGE_MAX_GRAPHED_DAYS ]; } || \
 	    { [ -z "$forceRange" ] && ! hasHours; }; then
 	if [ "$isSplitting" ]; then
-	    distributionSplitArgs=(--split-graph-field 1 --split-graph-field 2)
+	    distributionSplitArgs=(--split-graph-field $yearFieldNr --split-graph-field $monthFieldNr)
 	elif ! contains --graph-legend "${distributionArgs[@]}" && ! contains --footer-legend "${distributionArgs[@]}"; then
-	    readarray -t distributionOverTheMonthExtractFieldArgs < <(getMinMaxLegendArgs 1 2)
+	    readarray -t distributionOverTheMonthExtractFieldArgs < <(getMinMaxLegendArgs $yearFieldNr $monthFieldNr)
 	fi
-	[ "$isForceLegends" ] || ! isSingleRange 1 2 || distributionOverTheMonthExtractFieldArgs=()
+	[ "$isForceLegends" ] || ! isSingleRange $yearFieldNr $monthFieldNr || distributionOverTheMonthExtractFieldArgs=()
 
-	typeset -a distributionCommand=(distribution-over-the-month "${distributionOverTheMonthArgs[@]}" "${distributionOverTheMonthExtractFieldArgs[@]}")
+	typeset -a distributionCommand=(distribution-over-the-month "${distributionOverTheMonthArgs[@]}" "${distributionDayFieldArgs[@]}" "${distributionHourFieldArgs[@]}" "${distributionOverTheMonthExtractFieldArgs[@]}")
 
 	[ ${#distributionRenderArgs[@]} -gt 0 ] || distributionRenderArgs=("${monthDistributionDefaultRenderArgs[@]}")
 	[ ${#distributionFooterArgs[@]} -gt 0 ] || [ -z "$DISTRIBUTIONOVERAUTORANGE_MONTH_FOOTER_EVERY" ] || \
 	    distributionFooterArgs=(--footer-every "$DISTRIBUTIONOVERAUTORANGE_MONTH_FOOTER_EVERY")
     elif [ "$forceRange" = 'day' ] || [ -z "$forceRange" ]; then
 	if [ "$isSplitting" ]; then
-	    distributionSplitArgs=(--split-graph-field 1 --split-graph-field 2 --split-graph-field 3)
+	    distributionSplitArgs=(--split-graph-field $yearFieldNr --split-graph-field $monthFieldNr --split-graph-field $dayFieldNr)
 	elif ! contains --graph-legend "${distributionArgs[@]}" && ! contains --footer-legend "${distributionArgs[@]}"; then
-	    readarray -t distributionOverTheDayExtractFieldArgs < <(getMinMaxLegendArgs 1 2 3)
+	    readarray -t distributionOverTheDayExtractFieldArgs < <(getMinMaxLegendArgs $yearFieldNr $monthFieldNr $dayFieldNr)
 	fi
 	[ ${#distributionOverTheDayHourArgs[@]} -gt 0 ] || distributionOverTheDayHourArgs=(--first-hour 6 --last-hour 23)
-	[ "$isForceLegends" ] || ! isSingleRange 1 2 3 || distributionOverTheDayExtractFieldArgs=()
+	[ "$isForceLegends" ] || ! isSingleRange $yearFieldNr $monthFieldNr $dayFieldNr || distributionOverTheDayExtractFieldArgs=()
 
+	[ ${#distributionHourFieldArgs[@]} -gt 0 ] || distributionHourFieldArgs=(--hour-field $hourFieldNr)
+	[ ${#distributionMinuteFieldArgs[@]} -gt 0 ] || distributionMinuteFieldArgs=(--minute-field $minuteFieldNr)
 	typeset -a distributionCommand=(
 	    distribution-over-the-day "${distributionOverTheDayArgs[@]}" "${distributionOverTheDayHourArgs[@]}"
-		--hour-field 4 --minute-field 5 "${distributionOverTheDayExtractFieldArgs[@]}"
+		"${distributionHourFieldArgs[@]}" "${distributionMinuteFieldArgs[@]}" "${distributionOverTheDayExtractFieldArgs[@]}"
 	)
 	[ ${#distributionRenderArgs[@]} -gt 0 ] || distributionRenderArgs=("${dayDistributionDefaultRenderArgs[@]}")
 	[ ${#distributionFooterArgs[@]} -gt 0 ] || [ -z "$DISTRIBUTIONOVERAUTORANGE_DAY_FOOTER_EVERY" ] || \
