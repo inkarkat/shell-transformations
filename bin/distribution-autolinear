@@ -1,5 +1,7 @@
 #!/bin/bash
 
+${DEBUG:+eval $(debugtrace -o $- -- "$@")}
+
 getDefaultWidth()
 {
     local exampleDate="$(date "+${DISTRIBUTIONDAYS_DATE_FORMAT-'%Y-%b-%d'}")"
@@ -190,6 +192,7 @@ else
     fi
 fi
 
+${DEBUG:+eval $(debugtrace --point main -o $- --)}
 typeset -a pager=("${PAGER:-less}" --RAW-CONTROL-CHARS); [ -t 1 ] || pager=()
 printf '%s\n' "${dates[@]}" | \
     eval '"${distributionCommand[@]}" "${distributionFieldSeparatorArgs[@]}" "${distributionNoArgs[@]}" "${distributionRenderArgs[@]}" "${distributionScaleArgs[@]}" "${distributionArgs[@]}"' \

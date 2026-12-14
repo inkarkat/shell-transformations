@@ -1,6 +1,8 @@
 #!/bin/bash
 set -o pipefail
 
+${DEBUG:+eval $(debugtrace -o $- -- "$@")}
+
 printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
@@ -475,4 +477,5 @@ if [ -z "$action" ] && [ "$isSingleCountRange" ] && [ $splitDays -gt 0 -o ${#spl
 	--exec "${BASH_SOURCE[0]}" '{@}' "${allargs[@]}" \;
 fi
 
+${DEBUG:+eval $(debugtrace --point main -o $- --)}
 ${action:-tallyAndPrint}

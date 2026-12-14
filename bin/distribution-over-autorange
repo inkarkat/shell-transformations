@@ -1,5 +1,7 @@
 #!/bin/bash
 
+${DEBUG:+eval $(debugtrace -o $- -- "$@")}
+
 : ${DISTRIBUTIONOVERAUTORANGE_MAX_GRAPHED_MONTHS:=3}	# Maximum number of months that gets graphed as concatenated distributions over the month.
 : ${DISTRIBUTIONOVERAUTORANGE_MAX_GRAPHED_DAYS:=14}	# Maximum number of days that gets graphed as concatenated distributions over the day.
 
@@ -300,6 +302,7 @@ else
     fi
 fi
 
+${DEBUG:+eval $(debugtrace --point main -o $- --)}
 typeset -a pager=("${PAGER:-less}" --RAW-CONTROL-CHARS); [ -t 1 ] || pager=()
 printf '%s\n' "${dates[@]}" | \
     eval '"${distributionCommand[@]}" "${distributionFieldSeparatorArgs[@]}" "${distributionFooterArgs[@]}" "${distributionRenderArgs[@]}" "${distributionSplitArgs[@]}" "${distributionArgs[@]}"' \
