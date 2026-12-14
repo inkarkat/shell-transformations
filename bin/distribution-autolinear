@@ -1,5 +1,7 @@
 #!/bin/bash
 
+${DEBUG:+eval $(debugtrace -o $- -- "$@")}
+
 getDefaultWidth()
 {
     local exampleDate="$(date "+${DISTRIBUTIONDAYS_DATE_FORMAT-'%Y-%b-%d'}")"
@@ -10,7 +12,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf "Usage: echo -e '2021-12-31 11:01\\\\n2022-01-11 12:00\\\\n...'| %q %s\\n" "$(basename "$1")" '[--color=(always|auto|never)|--no-color] [-w|--width W] [--base-date today|"YYYY MM DD"] [--graph-legend TEXT] [--graph-field N] [--no-start-date] [--no-end-date] [-F|--field-separator FS] [--year YYYY |--year-field Y] [--month-field M] [--day-field N] [--days-per-slot N|--slots-per-day N|--no-day-zoom [--hour-field M]] [--count-field C [--default-count C|""]] [--split-days C|--split-graph-field N [--split-graph-field ...]] [--reversed] [--as colorbox-calendar|green-[large-]calendar|...] [SPARK-ARGS ...] [-?|-h|--help]'
+    printf "Usage: echo -e '2021-12-31 11:01\\\\n2022-01-11 12:00\\\\n...'| %q %s\\n" "$(basename "$1")" '[--color=(always|auto|never)|--no-color] [-w|--width W] [--base-date today|"YYYY MM DD"] [--graph-legend TEXT] [--graph-field N] [--no-start-date] [--no-end-date] [-F|--field-separator FS] [--year YYYY |--year-field Y] [--month-field MO] [--day-field D] [--minute-field M] [--days-per-slot N|--slots-per-day N|--no-day-zoom [--hour-field H]] [--count-field C [--default-count C|""]] [--split-days C|--split-graph-field N [--split-graph-field ...]] [--reversed] [--as colorbox-calendar|green-[large-]calendar|...] [SPARK-ARGS ...] [-?|-h|--help]'
 }
 printUsage()
 {
@@ -50,6 +52,10 @@ typeset -a distributionNoArgs=()
 typeset -a distributionRenderArgs=()
 isAllowSlotsPerDay=t
 typeset -a distributionScaleArgs=()
+year=
+yearFieldNr=1
+monthFieldNr=2
+dayFieldNr=3
 baseDate=
 isReversed=
 while [ $# -ne 0 ]
@@ -79,6 +85,12 @@ do
 			distributionScaleArgs+=("$1" "$2"); shift; shift;;
 	--field-separator|-F)
 			distributionFieldSeparatorArgs=("$1" "$2"); shift; shift;;
+	--year)		distributionArgs+=("$1" "${2:?}"); shift; year="${1:?}"; shift;;
+	--year-field)	distributionArgs+=("$1" "${2:?}"); shift; yearFieldNr="${1:?}"; shift;;
+	--month-field)	distributionArgs+=("$1" "${2:?}"); shift; monthFieldNr="${1:?}"; shift;;
+	--day-field)	distributionArgs+=("$1" "${2:?}"); shift; dayFieldNr="${1:?}"; shift;;
+	--minute-field)	shift; shift;;	# Ignore; not used by distribution-days.
+
 	--base-date)	distributionArgs+=("$1" "$2"); shift; baseDate="$1"; shift;;
 	--no-start-date|--no-end-date)
 			distributionNoArgs+=("$1"); shift;;
@@ -88,16 +100,34 @@ do
     esac
 done
 
+dayDiff()
+{
+    datediff --output days "$@"
+}
+
+recordToDate()
+{
+    local record="${1:?}"; shift
+
+    # A passed --year takes precedence over the year field.
+    printf '%s\n' "$record" \
+	|   if [ -n "$year" ]; then
+		printf '%d-' "$year"; field "${distributionFieldSeparatorArgs[@]}" -s '-' $monthFieldNr $dayFieldNr
+	    else
+		field "${distributionFieldSeparatorArgs[@]}" -s '-' $yearFieldNr $monthFieldNr $dayFieldNr
+	    fi
+}
+
 readarray -t dates
 [ ${#dates[@]} -gt 0 ] || exit 99
 
-firstDate="${dates[0]%% *}"
-lastDate="${dates[-1]%% *}"
+firstDate="$(recordToDate "${dates[0]}")"
+lastDate="$(recordToDate "${dates[-1]}")"
 
 if [ "$baseDate" = 'today' ] || {
     [ ${#distributionNoArgs[@]} -eq 0 ] && today="$(date +%Y-%m-%d)" && {
-	[ $(datediff --output days "$firstDate" "$today") -eq 0 ] \
-	    || [ $(datediff --output days "$lastDate" "$today") -eq 0 ]
+	[ $(dayDiff "$firstDate" "$today") -eq 0 ] \
+	    || [ $(dayDiff "$lastDate" "$today") -eq 0 ]
 	}
     }
 then
@@ -111,13 +141,13 @@ if [ -n "$baseDate" ]; then
     # Need to consider the base date for the auto-scaling.
     [ "$baseDate" = 'today' ] && baseDate="$(date +%Y-%m-%d)"
     dayDiff="$({
-	    datediff --output days "$firstDate" "$lastDate"
-	    datediff --output days "$firstDate" "$baseDate"
-	    datediff --output days "$lastDate" "$baseDate"
+	    dayDiff "$firstDate" "$lastDate"
+	    dayDiff "$firstDate" "$baseDate"
+	    dayDiff "$lastDate" "$baseDate"
 	} | sort --numeric | tail -n 1
     )" || exit $?
 else
-    dayDiff="$(datediff --output days "$firstDate" "$lastDate")" || exit $?
+    dayDiff="$(dayDiff "$firstDate" "$lastDate")" || exit $?
 fi
 dayNum=$((dayDiff + 1))
 
@@ -162,6 +192,7 @@ else
     fi
 fi
 
+${DEBUG:+eval $(debugtrace --point main -o $- --)}
 typeset -a pager=("${PAGER:-less}" --RAW-CONTROL-CHARS); [ -t 1 ] || pager=()
 printf '%s\n' "${dates[@]}" | \
     eval '"${distributionCommand[@]}" "${distributionFieldSeparatorArgs[@]}" "${distributionNoArgs[@]}" "${distributionRenderArgs[@]}" "${distributionScaleArgs[@]}" "${distributionArgs[@]}"' \

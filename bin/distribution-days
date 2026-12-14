@@ -1,11 +1,13 @@
 #!/bin/bash
 set -o pipefail
 
+${DEBUG:+eval $(debugtrace -o $- -- "$@")}
+
 printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf "Usage: echo -e '2021-12-31 11:01\\\\n2022-01-11 12:00\\\\n...'| [DISTRIBUTIONDAYS_EMPTY_CELL='-'] [DISTRIBUTIONDAYS_BORDERS='< >'] [DISTRIBUTIONDAYS_DATE_FORMAT='%%Y-%%m-%%d'] [DISTRIBUTIONDAYS_LEGEND_LENGTH=N] %q %s\\n" "$(basename "$1")" '[--base-date today|"YYYY MM DD"] [--graph-legend TEXT] [--graph-field N] [--no-start-date] [--no-end-date] [--bucket-legend [--legend-unit UNIT]] [-F|--field-separator FS] [--year YYYY |--year-field Y] [--month-field M] [--day-field N] [--days-per-slot N|--slots-per-day N [--hour-field M]] [--count-field C [--default-count C|""]] [--split-days C|--split-graph-field N [--split-graph-field ...] [--rescale-each-graph]] [--reversed] [--as colorbox-calendar|green-[large-]calendar|...] [SPARK-ARGS ...] [-?|-h|--help]'
+    printf "Usage: echo -e '2021-12-31 11:01\\\\n2022-01-11 12:00\\\\n...'| [DISTRIBUTIONDAYS_EMPTY_CELL='-'] [DISTRIBUTIONDAYS_BORDERS='< >'] [DISTRIBUTIONDAYS_DATE_FORMAT='%%Y-%%m-%%d'] [DISTRIBUTIONDAYS_LEGEND_LENGTH=N] %q %s\\n" "$(basename "$1")" '[--base-date today|"YYYY MM DD"] [--graph-legend TEXT] [--graph-field N] [--no-start-date] [--no-end-date] [--bucket-legend [--legend-unit UNIT]] [-F|--field-separator FS] [--year YYYY |--year-field Y] [--month-field MO] [--day-field D] [--days-per-slot N|--slots-per-day N [--hour-field H]] [--count-field C [--default-count C|""]] [--split-days C|--split-graph-field N [--split-graph-field ...] [--rescale-each-graph]] [--reversed] [--as colorbox-calendar|green-[large-]calendar|...] [SPARK-ARGS ...] [-?|-h|--help]'
 }
 printUsage()
 {
@@ -48,10 +50,8 @@ HELPDESCRIPTION
 			the default whitespace + [:_/-]).
     --year YYYY		Assume a static year YYYY.
     --year-field Y	Take the year from column Y instead of 1.
-    --month-field M	Take the month of the year from column M instead of 2.
-    --day-field D	Take the day of the year from column D instead of 3.
-    --month-field N	Take the day of the month from column N instead of 3.
-    --day-field N	Take the day of the month from column N instead of 3.
+    --month-field MO	Take the month of the year from column MO instead of 2.
+    --day-field D	Take the day of the month from column D instead of 3.
     --count-field C	Increment the number of dates by the value found in
 			column C (instead of by 1); i.e. the data already is
 			pre-accumulated.
@@ -64,7 +64,7 @@ HELPDESCRIPTION
 			hours); default is 1 slot per day. The hour that is
 			required for more than one slot is taken from the fourth
 			column.
-    --hour-field M	Take the hour of the day from column M instead of 4.
+    --hour-field H	Take the hour of the day from column H instead of 4.
     --split-days C	Start a new graph after graphing a range of C days.
     --split-graph-field N
 			Whenever the non-empty value of column N changes, start
@@ -131,8 +131,11 @@ do
 			inputDataClassificationArgs+=("$1" "$2"); shift; dayNum="$1"; shift;;
 	--slots-per-day)
 			inputDataClassificationArgs+=("$1" "$2"); shift; slotNum="$1"; shift;;
-	--day-field)    inputDataClassificationArgs+=("$1" "$2"); shift; dayFieldNr="${1:?}"; shift;;
-	--hour-field)   inputDataClassificationArgs+=("$1" "$2"); shift; hourFieldNr="${1:?}"; shift;;
+	--year)		inputDataClassificationArgs+=("$1" "$2"); shift; year="${1:?}"; shift;;
+	--year-field)	inputDataClassificationArgs+=("$1" "$2"); shift; yearFieldNr="${1:?}"; shift;;
+	--month-field)	inputDataClassificationArgs+=("$1" "$2"); shift; monthFieldNr="${1:?}"; shift;;
+	--day-field)	inputDataClassificationArgs+=("$1" "$2"); shift; dayFieldNr="${1:?}"; shift;;
+	--hour-field)	inputDataClassificationArgs+=("$1" "$2"); shift; hourFieldNr="${1:?}"; shift;;
 	--count-field)	inputDataClassificationArgs+=("$1" "$2"); shift; countFieldNr="$1"; shift;;
 	--default-count)
 			inputDataClassificationArgs+=("$1" "$2"); shift; defaultCount="$1"; shift;;
@@ -475,4 +478,5 @@ if [ -z "$action" ] && [ "$isSingleCountRange" ] && [ $splitDays -gt 0 -o ${#spl
 	--exec "${BASH_SOURCE[0]}" '{@}' "${allargs[@]}" \;
 fi
 
+${DEBUG:+eval $(debugtrace --point main -o $- --)}
 ${action:-tallyAndPrint}
