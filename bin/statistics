@@ -174,6 +174,7 @@ analyze()
 	legendUnit=" (${unit## })"
 	unit=
     fi
+    local sstdevUnit="$unit"; [ "$sstdev" = nan ] && sstdevUnit=''
 
     local IFS="$STATISTICS_SEP"
     printf "${format[*]}\\n" \
@@ -183,7 +184,7 @@ analyze()
 	"$mean" "${isUnitsForAll:+$unit}" \
 	"$q3" "${isUnitsForAll:+$unit}" \
 	"$max" "${isUnitsForAll:+$unit}" \
-	"$sstdev" "${isUnitsForAll:+$unit}" \
+	"$sstdev" "${isUnitsForAll:+$sstdevUnit}" \
 	${isSum:+"$sum"} ${isSum:+"$unit"} \
 	${isCount:+"$num"} \
 	${isUniqueCount:+"$unique"}
