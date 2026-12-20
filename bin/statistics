@@ -7,7 +7,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: [STATISTICS_PRECISION=N] [STATISTICS_SEP=" "] %q %s\n' "$(basename "$1")" '[-u|--unit|--unit-once UNIT] [--no-sum] [--no-unique-count] [--no-count] [-?|-h|--help] ...'
+    printf 'Usage: [STATISTICS_PRECISION=N] [STATISTICS_SEP=" "] %q %s\n' "$(basename "$1")" '[--percentages]|([-u|--unit|--unit-once UNIT] [--no-sum] [--no-unique-count]) [--no-count] [-?|-h|--help] ...'
     echo
     printf 'Usage: %q %s\n' "$(basename "$1")" '... [-l|--legend] FILE [...]'
     printf 'Usage: cat FILE [...] | %q %s\n' "$(basename "$1")" '... [-l|--legend]'
@@ -48,6 +48,8 @@ HELPDESCRIPTION
     --no-unique-count
 		    Omit the unique count.
     --no-count	    Omit the count.
+    --percentages   Values are percentages; set % as the unit, and omit sum and
+		    unique counts as those don't make sense for percentages.
 
 EXIT STATUS:
     0	Complete success.
@@ -145,6 +147,7 @@ do
 	--no-unique-count)
 			shift; isUniqueCount=;;
 	--no-count)	shift; isCount=;;
+	--percentages)	shift; unit='%'; isSum=; isUniqueCount=;;
 	--)		shift; break;;
 	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
 	*)		break;;
