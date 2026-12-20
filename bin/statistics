@@ -66,7 +66,18 @@ typeset -a format=(
     "N:%d"
     "≠:%d"
 )
-legend='⭳:minimum value%s\n¼:first quartile value%s\nõ:median%s\nø:mean of the values%s\n¾:third quartile value%s\n⭱:maximum value%s\nσ:standard deviation%s\nΣ:sum of all values%s\nN:number of values%s\n≠:number of unique/distinct values%s\n'
+typeset -a legend=(
+    '⭳:minimum value%s'
+    '¼:first quartile value%s'
+    'õ:median%s'
+    'ø:mean of the values%s'
+    '¾:third quartile value%s'
+    '⭱:maximum value%s'
+    'σ:standard deviation%s'
+    'Σ:sum of all values%s'
+    'N:number of values%s'
+    '≠:number of unique/distinct values%s'
+)
 isAddLegend=
 isLegendOnly=
 unit=
@@ -88,7 +99,7 @@ do
 			    "%d"
 			    "%d"
 			)
-			legend="${legend//?:/}"
+			legend=("${legend[@]//?:/}")
 			;;
 	--ascii)	shift
 			format=(
@@ -103,7 +114,18 @@ do
 			    "N:%d"
 			    "U:%d"
 			)
-			legend='min: minimum value%s\nq1 : first quartile value%s\nmed: median%s\navg: mean of the values%s\nq3 : third quartile value%s\nmax: maximum value%s\nstd: standard deviation%s\nsum: sum of all values%s\nN  : number of values%s\nU  : number of unique/distinct values%s\n'
+			legend=(
+			    'min: minimum value%s'
+			    'q1 : first quartile value%s'
+			    'med: median%s'
+			    'avg: mean of the values%s'
+			    'q3 : third quartile value%s'
+			    'max: maximum value%s'
+			    'std: standard deviation%s'
+			    'sum: sum of all values%s'
+			    'N  : number of values%s'
+			    'U  : number of unique/distinct values%s'
+			)
 			;;
 	--legend|-l)	shift; isAddLegend=t;;
 	--legend-only|-L)
@@ -118,7 +140,8 @@ done
 legendUnit=
 if [ "$isLegendOnly" ]; then
     [ -z "$unit" ] || legendUnit=" (${unit})"
-    printf "$legend" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit"
+    IFS=$'\n'
+    printf "${legend[*]}\\n" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit"
     exit
 fi
 
@@ -145,7 +168,8 @@ analyze()
 	"$unique"
 
     if [ "$isAddLegend" ]; then
-	printf "$legend" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit"
+	local IFS=$'\n'
+	printf "${legend[*]}\\n" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit"
     fi
 }
 
