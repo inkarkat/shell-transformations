@@ -139,7 +139,7 @@ do
 done
 legendUnit=
 if [ "$isLegendOnly" ]; then
-    [ -z "$unit" ] || legendUnit=" (${unit})"
+    [ -z "$unit" ] || legendUnit=" (${unit## })"
     IFS=$'\n'
     printf "${legend[*]}\\n" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit"
     exit
@@ -150,7 +150,7 @@ analyze()
     IFS=$'\t' read -r min q1 median mean q3 max sstdev sum num unique < <(datamash min 1 q1 1 median 1 mean 1 q3 1 max 1 sstdev 1 sum 1 count 1 countunique 1) || exit $STATISTICS_NOOP_STATUS
 
     if [ "$isAddLegend" ]; then
-	legendUnit=" (${unit})"
+	legendUnit=" (${unit## })"
 	unit=
     fi
 
