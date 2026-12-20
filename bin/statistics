@@ -7,10 +7,12 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: [STATISTICS_PRECISION=N] [STATISTICS_SEP=" "] %q %s\n' "$(basename "$1")" '[-l|--legend] [-u|--unit UNIT] FILE [...] [-?|-h|--help]'
-    printf 'Usage: cat FILE [...] | %q %s\n' "$(basename "$1")" '[...]'
+    printf 'Usage: [STATISTICS_PRECISION=N] [STATISTICS_SEP=" "] %q %s\n' "$(basename "$1")" '[--percentages]|([-u|--unit|--unit-once UNIT] [--no-sum] [--no-unique-count]) [--no-count] [-?|-h|--help] ...'
     echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '-L|--legend-only [-u|--unit|--unit-once UNIT]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '... [-l|--legend] FILE [...]'
+    printf 'Usage: cat FILE [...] | %q %s\n' "$(basename "$1")" '... [-l|--legend]'
+    echo
+    printf 'Usage: %q %s\n' "$(basename "$1")" '... -L|--legend-only'
 }
 printUsage()
 {
@@ -42,6 +44,12 @@ HELPDESCRIPTION
 		    the legend if printed.
     --unit-once UNIT
 		    Append UNIT only behind the last value (before the counts).
+    --no-sum	    Omit the sum.
+    --no-unique-count
+		    Omit the unique count.
+    --no-count	    Omit the count.
+    --percentages   Values are percentages; set % as the unit, and omit sum and
+		    unique counts as those don't make sense for percentages.
 
 EXIT STATUS:
     0	Complete success.
@@ -82,6 +90,9 @@ isAddLegend=
 isLegendOnly=
 unit=
 isUnitsForAll=t
+isSum=t
+isUniqueCount=t
+isCount=t
 while [ $# -ne 0 ]
 do
     case "$1" in
@@ -132,16 +143,26 @@ do
 			shift; isLegendOnly=t;;
 	--unit-once)	isUnitsForAll=;&
 	--unit|-u)	shift; unit="$1"; shift;;
+	--no-sum)	shift; isSum=;;
+	--no-unique-count)
+			shift; isUniqueCount=;;
+	--no-count)	shift; isCount=;;
+	--percentages)	shift; unit='%'; isSum=; isUniqueCount=;;
 	--)		shift; break;;
 	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
 	*)		break;;
     esac
 done
+[ "$isUniqueCount" ] || unset "format[9]" "legend[9]"
+[ "$isCount" ] || unset "format[8]" "legend[8]"
+[ "$isSum" ] || unset "format[7]" "legend[7]"
+
 legendUnit=
 if [ "$isLegendOnly" ]; then
     [ -z "$unit" ] || legendUnit=" (${unit## })"
+
     IFS=$'\n'
-    printf "${legend[*]}\\n" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit"
+    printf "${legend[*]}\\n" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" ${isSum:+"$legendUnit"}
     exit
 fi
 
@@ -163,13 +184,13 @@ analyze()
 	"$q3" "${isUnitsForAll:+$unit}" \
 	"$max" "${isUnitsForAll:+$unit}" \
 	"$sstdev" "${isUnitsForAll:+$unit}" \
-	"$sum" "$unit" \
-	"$num" \
-	"$unique"
+	${isSum:+"$sum"} ${isSum:+"$unit"} \
+	${isCount:+"$num"} \
+	${isUniqueCount:+"$unique"}
 
     if [ "$isAddLegend" ]; then
 	local IFS=$'\n'
-	printf "${legend[*]}\\n" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit"
+	printf "${legend[*]}\\n" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" "$legendUnit" ${isSum:+"$legendUnit"}
     fi
 }
 
