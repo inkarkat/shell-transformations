@@ -7,10 +7,12 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: [STATISTICS_PRECISION=N] [STATISTICS_SEP=" "] %q %s\n' "$(basename "$1")" '[-l|--legend] [-u|--unit UNIT] FILE [...] [-?|-h|--help]'
-    printf 'Usage: cat FILE [...] | %q %s\n' "$(basename "$1")" '[...]'
+    printf 'Usage: [STATISTICS_PRECISION=N] [STATISTICS_SEP=" "] %q %s\n' "$(basename "$1")" '[-u|--unit|--unit-once UNIT] [-?|-h|--help] ...'
     echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" '-L|--legend-only [-u|--unit|--unit-once UNIT]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '... [-l|--legend] FILE [...]'
+    printf 'Usage: cat FILE [...] | %q %s\n' "$(basename "$1")" '... [-l|--legend]'
+    echo
+    printf 'Usage: %q %s\n' "$(basename "$1")" '... -L|--legend-only'
 }
 printUsage()
 {
